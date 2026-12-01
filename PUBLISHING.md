@@ -36,56 +36,29 @@ The repo has commits queued for v0.1; the first push lands all of them.
 ### 3. Wire up npm publish credentials
 
 `release.yml` publishes through `changeset publish`, which runs
-`pnpm publish` for each package. pnpm tries npm **trusted publishing**
-(OIDC) first. If that fails, for example because no trusted publisher
-is configured for the package, it falls back to the `NPM_TOKEN` Actions
-secret. As of 0.1.3 (November 2026), none of the eight packages has a
-trusted publisher, so releases publish with the token.
+`pnpm publish` for each package. It authenticates with npm **trusted
+publishing** (OIDC): for each package, pnpm exchanges the job's GitHub
+OIDC token (`id-token: write`) for a short-lived npm token. The
+workflow passes no npm token, so there is nothing to rotate and nothing
+to fall back to.
 
-**Deadline:** npm removes direct publishing with granular access
-tokens in **January 2027**
+Releases up to and including 0.1.4 published with an `NPM_TOKEN`
+granular token. npm removes direct publishing with granular tokens in
+**January 2027**
 ([about access tokens](https://docs.npmjs.com/about-access-tokens)).
-The first release after that needs trusted publishing (3b).
 
-#### 3a. npm token (current)
+Each of the eight packages needs a trusted publisher on npmjs.com that
+names this repo and workflow. The account that owns the packages sets
+them up once:
 
-Generate a granular token at npmjs.com (Account → Access Tokens →
-Generate New Token → Granular):
-
-- **Name**: `shotcraft-ci`
-- **Expiration**: 90 days (rotate on a calendar reminder)
-- **Permissions** → Packages and scopes:
-  - `shotcraft` — Read and write
-  - `@shotcraft/*` — Read and write
-- **Allowed organization**: leave blank for personal account
-- **Allowed IP ranges**: leave blank or restrict to GitHub Actions IPs
-
-Save it in 1Password (vault `BFG`), because GitHub never shows a secret
-again. Then add it to the repo:
-
-```bash
-gh secret set NPM_TOKEN --repo miopea/shotcraft
-# paste the token when prompted, so it never lands in shell history
-```
-
-A dead or expired token makes every package fail with
-`E404 Not Found - PUT https://registry.npmjs.org/<pkg>`. npm returns
-404, not 401, for a rejected publish credential.
-
-#### 3b. Move to trusted publishing
-
-Do this **right before a release**. A new trusted-publisher config
-expires if its first successful publish doesn't happen within 2 days
-([trusted publishers](https://docs.npmjs.com/trusted-publishers)).
-
-1. **Turn on two-factor authentication** for the npm account that owns
-   the packages. `npm trust` refuses to run without account-level 2FA
+1. **Turn on two-factor authentication** for that npm account.
+   `npm trust` refuses to run without account-level 2FA
    ([npm trust](https://docs.npmjs.com/cli/v11/commands/npm-trust)).
-   The npmjs.com alternative (each package → Settings → Trusted
-   publishing, with the same fields) doesn't document that requirement.
 2. With npm 11.15.0 or later, logged in interactively (a token with
    "Bypass 2FA" doesn't work for `npm trust`), register the workflow
-   for all eight packages:
+   for all eight packages. The first command asks for a 2FA code. Its
+   prompt offers to skip 2FA for the next 5 minutes, which covers the
+   rest of the loop:
 
    ```bash
    for p in shotcraft \
@@ -94,32 +67,38 @@ expires if its first successful publish doesn't happen within 2 days
      @shotcraft/template-readme-hero @shotcraft/template-social-og-card \
      @shotcraft/template-desktop-hero; do
      npm trust github "$p" --file release.yml --repo miopea/shotcraft --allow-publish -y
+     npm trust list "$p"
    done
-   npm trust list shotcraft
    ```
 
-   `--allow-publish` is required. `changeset publish` publishes
-   directly, not through `npm stage`. Each package's
-   `repository.url` must stay `https://github.com/miopea/shotcraft.git`.
+   - `--allow-publish` is required. Configs created after 3 Sep 2026
+     allow only `npm stage publish` by default, and `changeset publish`
+     publishes directly.
+   - The fields are case-sensitive and must stay true: the workflow is
+     `.github/workflows/release.yml`, the repo is `miopea/shotcraft`, and
+     each package's `repository.url` is
+     `https://github.com/miopea/shotcraft.git`. Renaming the workflow
+     breaks publishing.
 
-3. **Dispatch `release.yml`**, then check which path published:
+3. **Release within 2 days.** A new config expires if its first
+   successful publish doesn't happen within 2 days, and an expired one
+   can't be used or edited. Delete it and create a new one
+   ([trusted publishers](https://docs.npmjs.com/trusted-publishers)).
 
-   ```bash
-   npm view shotcraft@<version> _npmUser
-   ```
+**When a publish fails**, each package whose trusted publisher is
+missing, expired or mismatched fails with
+`E404 Not Found - PUT https://registry.npmjs.org/<pkg>`. The exchange
+happens per package, so the others still publish. npm answers 404,
+not 401, for a rejected publish credential.
+pnpm's reason never reaches the run log, because `changeset publish`
+runs `pnpm publish --json`, which swallows the `Skipped OIDC` warning.
+Look for a missing, expired or mismatched config with
+`npm trust list <pkg>`.
 
-   `GitHub Actions` means trusted publishing worked. The token
-   account's name means pnpm fell back to `NPM_TOKEN`. Don't grep the
-   run log for pnpm's `Skipped OIDC` warning, because
-   `changeset publish` runs `pnpm publish --json`, which never prints
-   it.
-
-4. Once all eight packages show `GitHub Actions`:
-   - remove `NPM_TOKEN` from `release.yml`
-   - delete the secret
-   - revoke the token on npmjs.com
-   - optionally set each package's publishing access to "Require
-     two-factor authentication and disallow tokens"
+**To check who published a version**, run
+`npm view shotcraft@<version> _npmUser`. A trusted publish is expected
+to show `GitHub Actions` rather than an account name. npm's docs don't
+state this, so treat it as unconfirmed until the first trusted release.
 
 ### 4. Buy `shotcraft.dev`
 
@@ -255,7 +234,7 @@ The 0.1.4 release (run 43493578099, 2026-11-13) proved this on the
 token route: all eight packages carry the attestation, and
 `npm audit signatures` counts them as verified. It should work the same
 under trusted publishing, but no release has published that way yet
-(see [3b](#3b-move-to-trusted-publishing)). Check each published
+(see [3](#3-wire-up-npm-publish-credentials)). Check each published
 version:
 
 ```bash
@@ -440,7 +419,7 @@ not a primary plan, while the BFG/Azure setup is already paid for.
 | ------------------------------------- | -------------------- |
 | `@shotcraft` npm scope                | 🟡 Operator action   |
 | `miopea/shotcraft` GitHub repo        | 🟡 Operator action   |
-| `NPM_TOKEN` GitHub secret             | 🟡 Operator action   |
+| npm trusted publishers (8 packages)   | 🟡 Operator action   |
 | `shotcraft.dev` domain                | 🟡 Operator action   |
 | `release.yml` workflow                | ✅ Wired             |
 | `ci.yml` workflow                     | ✅ Wired             |
