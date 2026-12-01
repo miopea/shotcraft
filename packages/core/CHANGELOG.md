@@ -1,5 +1,11 @@
 # shotcraft
 
+## 0.1.5
+
+### Patch Changes
+
+- Republished through npm trusted publishing (GitHub Actions OIDC) instead of an access token. No code changes.
+
 ## 0.1.4
 
 ### Patch Changes

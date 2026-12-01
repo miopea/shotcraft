@@ -1,5 +1,13 @@
 # @shotcraft/template-app-store-ipad
 
+## 1.1.6
+
+### Patch Changes
+
+- Republished through npm trusted publishing (GitHub Actions OIDC) instead of an access token. No code changes.
+- Updated dependencies
+  - shotcraft@0.1.5
+
 ## 1.1.5
 
 ### Patch Changes
