@@ -96,9 +96,9 @@ Look for a missing, expired or mismatched config with
 `npm trust list <pkg>`.
 
 **To check who published a version**, run
-`npm view shotcraft@<version> _npmUser`. A trusted publish is expected
-to show `GitHub Actions` rather than an account name. npm's docs don't
-state this, so treat it as unconfirmed until the first trusted release.
+`npm view shotcraft@<version> _npmUser`. A trusted publish shows
+`GitHub Actions` rather than an account name, as all 8 packages did in
+the 0.1.5 release (run 46683059130). An account name means a token.
 
 ### 4. Buy `shotcraft.dev`
 
