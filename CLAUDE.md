@@ -1,128 +1,83 @@
-# Shotcraft — Claude Code Project Memory
+# CLAUDE.md — shotcraft
 
-> See `~/.claude/CLAUDE.md` for cross-project rules (code quality, verification, shipping vocabulary, secrets, swarm) and its routing map to `rcg-architecture/docs/standards/`. This file covers Shotcraft-specific context only.
+Open-source (MIT) npm tool that captures screenshots from a running web app
+with Playwright and composites them into App Store, Play Store, README hero and
+social-card images. The wedge is "captures from your live app": competing tools
+(screenshots.pro, Bannerbear, Placid) need uploaded screenshots. Public repo
+`miopea/shotcraft`.
 
-## Quick Reference (read every session)
+`docs/project-notes.md` holds the layout, the stack, the v1 history and the
+BudgetBug migration plan. **Check it before deriving a repo fact by hand.**
 
-- **What this is**: open-source npm tool that captures screenshots from a running web app (via Playwright) and composites them into App Store / Play Store / README hero / social card images. The wedge: "captures from your live app" — competing tools (screenshots.pro, Bannerbear, Placid) all require manually uploaded screenshots.
-- **License**: MIT (operator: miopea)
-- **Status**: v0.1 ready — all 8 phases of the v1 plan shipped through web release 1.0.17 (front-facing Apple templates, NDJSON-streamed Discover with live phase timeline, auto-detect form auth, 7 first-party templates including desktop-hero). Plan at `.claude/plans/shotcraft-v1.md`.
-- **Commit format**: conventional commits (`feat:`, `fix:`, `chore:`, `docs:`, `refactor:`)
-- **One package = one Changeset** — every package change should add a `.changeset/*.md` describing the bump
-- **Don't push to `main` directly** until prereqs are done — operator needs to create the GitHub repo first
+## What ships where
 
-## Package Manager
+- **npm:** `shotcraft` (`packages/core`, the CLI and programmatic API) and the
+  seven `@shotcraft/template-*` packages. All eight published in 0.1.5 through
+  npm trusted publishing.
+- **Azure:** `@shotcraft/web` (`packages/web`) is private and never goes to
+  npm. It is the hosted companion: App Service `shotcraft-web`, resource group
+  `bfg-solutions`, on the shared `bfg-solutions-plan`, served at
+  `https://shotcraft.bfgsolutions.net`.
+- The docs are plain Markdown under `docs/`, rendered by GitHub; there is no
+  docs site. `shotcraft.dev` appears only in `PUBLISHING.md` as a domain to buy.
 
-`pnpm@11` is mandatory (declared in root `package.json` as `"packageManager"`). The workspace is **not** npm-compatible — `pnpm-workspace.yaml` (not `workspaces` field) declares the package list.
+## Releasing to npm
 
-To use pnpm globally on the operator's machine: it's installed at `~/.npm-global/bin/pnpm` (PATH already exported in `~/.bash_aliases`). Spawned shells from npm scripts won't inherit that PATH; if `pnpm: not found` appears in a Bash tool call, prefix with `export PATH="$HOME/.npm-global/bin:$PATH"`.
+- Every package change adds a `.changeset/*.md` (`pnpm changeset`), and every
+  breaking change to `defineConfig` or the `ShotcraftTemplate` contract needs
+  one: no silent renames.
+- `release.yml` is `workflow_dispatch` only, so a push never publishes. One
+  dispatch opens the "release: version packages" PR; merging it publishes
+  nothing; a second dispatch publishes. Or commit `pnpm changeset version`
+  output in an ordinary PR and dispatch once. `PUBLISHING.md` has the detail.
+- **Trusted publishing is configured per package** on npmjs.com against
+  `.github/workflows/release.yml` and `miopea/shotcraft`, case-sensitive —
+  renaming the workflow breaks publishing. A missing, expired or mismatched
+  config fails that package with `E404 Not Found - PUT`, not 401, and
+  `changeset publish` swallows pnpm's reason; check `npm trust list <pkg>`.
+  `npm view shotcraft@<version> _npmUser` reads `GitHub Actions` for a trusted
+  publish; an account name means a token was used.
 
-## Standard Commands
+## Deploying the web companion
 
-```bash
-pnpm install            # workspace install (also runs allowed postinstalls)
-pnpm typecheck          # all packages, fail on any TS error
-pnpm lint               # ESLint flat config, zero warnings
-pnpm format             # prettier --write
-pnpm format:check       # CI uses this
-pnpm build              # tsup for core, vite + tsc for web
-pnpm test               # vitest run, all packages
-pnpm changeset          # record a version-bump intent for the next release
-```
+`deploy-azure.yml` deploys `@shotcraft/web` on **every** push to `main` — there
+is no paths filter, so a docs-only merge redeploys too. Azure auth is OIDC (app
+registration `shotcraft-deploy`, Website Contributor on `shotcraft-web` only).
 
-## v1 Phase Status
+- The served SHA is `build` on `/api/health`, baked into
+  `server/dist/build-info.json` rather than an app setting (writing a setting
+  restarts the OLD package reporting the NEW SHA). The workflow does not check
+  it after deploying, so read it yourself before calling a change deployed.
+- The deploy runs on `ubuntu-24.04` on purpose: the Chromium shipped to App
+  Service is the build Playwright picks for the runner's OS.
+- The plan's `/home` is a shared 10 GiB; the deploy prunes Playwright builds it
+  did not ship (`.github/scripts/prune-playwright-builds.sh`).
+- The live demo (`POST /api/render-demo`) is off unless the App Service sets
+  `SHOTCRAFT_LIVE_DEMO=1`; `SHOTCRAFT_LIVE_DEMO_TOKEN` optionally gates it.
 
-Tracked in `.claude/plans/shotcraft-v1.md`. Brief:
+## Rules
 
-| Phase | Status  | Description                                                                                                                                                                                   |
-| ----- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | ✅ Done | Repo skeleton — pnpm workspaces, tsconfig, eslint, prettier, vitest, changesets, GH workflows, MIT license, README                                                                            |
-| 2     | ✅ Done | Capture engine in `packages/core/src/capture/`, generalized for arbitrary targets, `shotcraft capture` subcommand                                                                             |
-| 3     | ✅ Done | Render engine + first template (`@shotcraft/template-app-store-iphone`) end-to-end                                                                                                            |
-| 4     | ✅ Done | Templates 2-7: app-store-ipad, play-store-phone, play-store-tablet, readme-hero, social-og-card, desktop-hero                                                                                 |
-| 5     | ✅ Done | `examples/budgetbug/shotcraft.config.ts` driving the real BudgetBug capture set end-to-end                                                                                                    |
-| 6     | ✅ Done | Plain-markdown docs under `docs/` (rendered on GitHub) — Astro Starlight scrapped in favor of native rendering                                                                                |
-| 7     | ✅ Done | npm publish plumbing — Changesets + GitHub Actions (provenance from 0.1.4; see PUBLISHING.md) — awaiting operator-side `@shotcraft` scope registration                                        |
-| 8     | ✅ Done | Hosted companion (`@shotcraft/web`) live at shotcraft.bfgsolutions.net — templates gallery, config builder, Crawler, NDJSON-streamed Discover with live phase timeline, auto-detect form auth |
+- **pnpm 11 only.** The workspace is `pnpm-workspace.yaml`, not a `workspaces`
+  field, and is not npm-compatible. CI installs with `--frozen-lockfile`, so a
+  drifted lockfile fails the build.
+- **`setup(page)` is the only auth abstraction.** Users get the full Playwright
+  `Page` and drive any login themselves; do not ship declarative login
+  primitives.
+- **Template discovery lists, it does not load.** `shotcraft doctor` lists
+  `@shotcraft/template-*`, `shotcraft-template-*` and
+  `@scope/shotcraft-template-*` dependencies; only templates named in the
+  config's `templates` are loaded. The contract is `ShotcraftTemplate` in
+  `packages/core/src/template/types.ts`.
+- **This is public.** The README is the marketing page and its hero image is
+  made by Shotcraft, so keep it in step with the API. `examples/budgetbug/` is
+  the first demo other developers see. No BudgetBug-isms or operator machine
+  paths in shipped code.
+- Commits use conventional prefixes (`feat:`, `fix:`, `chore:`, `docs:`,
+  `refactor:`). Secrets are in 1Password vault `BFG`.
 
-## CLI Subcommand Surface
+## Validation
 
-All implemented as `shotcraft <subcommand>` from `packages/core/src/cli/index.ts`.
-
-| Command                 | Phase landed | Behaviour                                                                 |
-| ----------------------- | ------------ | ------------------------------------------------------------------------- |
-| `shotcraft` (no args)   | 3            | Reads config, runs capture + render end-to-end                            |
-| `shotcraft init`        | 2            | Scaffolds `shotcraft.config.ts` with comments + sample setup function     |
-| `shotcraft capture`     | 2            | Runs only the capture phase                                               |
-| `shotcraft render [id]` | 3            | Runs only render; optionally for one template                             |
-| `shotcraft dev`         | (TBD)        | Hot-reload preview for template authors                                   |
-| `shotcraft web`         | 8            | Launches `@shotcraft/web` locally with `SHOTCRAFT_LIVE_DEMO=1`            |
-| `shotcraft list`        | (TBD)        | Prints discovered templates from package.json deps                        |
-| `shotcraft doctor`      | 2            | Sanity-checks config (target reachable, login works, templates installed) |
-
-## Template Package Contract
-
-Every Shotcraft template package — first-party (`@shotcraft/template-*`) or community (`shotcraft-template-*` / `@scope/shotcraft-template-*`) — exports a default that satisfies `ShotcraftTemplate` from `shotcraft`:
-
-```ts
-import type { ShotcraftTemplate } from "shotcraft";
-
-const template: ShotcraftTemplate = {
-  id: "app-store-iphone", // unique, stable
-  viewport: { width: 428, height: 926, dpr: 3 }, // CSS px the SPA sees during capture
-  output: { width: 1284, height: 2778 }, // physical px of final composite
-  themes: ["dark", "light"],
-  wrapperHtmlPath: new URL("./wrapper.html", import.meta.url).pathname,
-  isMobile: true,
-};
-export default template;
-```
-
-Discovery: `shotcraft doctor` scans the consumer project's `package.json` dependencies for `@shotcraft/template-*`, `shotcraft-template-*` and `@scope/shotcraft-template-*` and **lists** them. Nothing is imported or registered by being installed — only packages named in the config's `templates` are loaded and rendered.
-
-## Auth Model in User Configs
-
-The `setup(page)` hook on the user's `shotcraft.config.ts` is the **only** auth abstraction. Users get full Playwright `Page` access — they can drive any login flow (OAuth, email+password, magic link, JWT, biometric) by writing their own setup steps. We do **not** ship declarative login primitives — every shipped user has different auth, and a setup function covers all of them with one interface.
-
-## OSS Discipline
-
-This is a public-facing project. Conventions matter more than they did in BudgetBug:
-
-- **README is the marketing page.** Shotcraft's own README hero image is generated by Shotcraft (eat-own-dogfood). Do not let the README drift from the actual API surface.
-- **Every breaking API change requires a Changeset entry.** No silent renames in `defineConfig` or the `ShotcraftTemplate` contract.
-- **Templates and examples are public-eyes-on.** Demo data in `examples/budgetbug/` is the first real-world demo other devs see — keep it polished.
-- **No internal-only references** in shipping code (no leftover BudgetBug-isms, no operator's machine paths).
-
-## Operator-side Prerequisites Still Pending
-
-These don't block local dev, but they block npm publish + Azure deploy of the hosted companion:
-
-- Create `github.com/miopea/shotcraft` (operator's personal account) and `git push -u origin main`. Three commits are queued.
-- Register the `@shotcraft` npm organization at npmjs.com (free; lets us publish `@shotcraft/template-*` and `@shotcraft/web`).
-- Buy `shotcraft.dev` (the docs site URL + Azure App Service custom domain).
-
-Note these in any task hand-off; flag the operator if a phase becomes blocked on one of them.
-
-## Where BudgetBug Comes Back In
-
-Once Shotcraft v0.1.0 publishes:
-
-1. `examples/budgetbug/shotcraft.config.ts` is the canonical first demo (Phase 5).
-2. The BudgetBug repo migrates: removes `client/scripts/captureAppStoreScreenshots.ts`, `client/scripts/renderAppStoreScreenshots.ts`, `client/scripts/appStoreScreenList.ts`, `client/scripts/screenshot-templates/`, `server/src/routes/screenshotRaw.ts`. Adds `shotcraft.config.ts` + `pnpm add -D shotcraft @shotcraft/template-app-store-iphone @shotcraft/template-app-store-ipad`.
-3. BudgetBug becomes the first real-world consumer of Shotcraft — credibility builder for the OSS launch.
-
-Until then, BudgetBug's existing scripts stay in place and continue producing iPhone + iPad captures that fed the screenshots.pro work earlier this session.
-
-## Secrets
-
-1Password is authoritative. Vault: `BFG`. Run `eval "$(op-login)"` at the start of any shell that touches a secret, and never print a value.
-Full standard: `rcg-architecture/docs/standards/secrets.md`.
-
-## Project notes
-
-`docs/project-notes.md` — moved out of this file so it is read when
-relevant rather than every session. **Check it before deriving a repo fact by
-hand** (an `az` call, a directory walk, reading routes): if it is in here, the
-answer is already written down.
-
-Covers: Project Structure; Tech Stack.
+`/verify` validates the change. CI on the pull request runs build, typecheck,
+lint, `format:check` and the tests, with Playwright's Chromium installed.
+`format:check` covers Markdown too (root `*.md`, `docs/**`, packages and
+examples), so run Prettier on any doc you touch.

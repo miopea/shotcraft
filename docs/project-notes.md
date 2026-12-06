@@ -1,7 +1,7 @@
 # shotcraft — project notes
 
-> Moved out of `CLAUDE.md` on 2026-08-04 so it is read when relevant
-> rather than loaded into every session. Content is unchanged.
+> Moved out of `CLAUDE.md` on 2026-08-04 and 2026-12-05 so it is read
+> when relevant rather than loaded into every session.
 > Protocol: `claude-team-config/docs/specs/prompt-ablation.md`.
 
 Most of this describes code that can simply be read. It is kept because
@@ -49,3 +49,34 @@ shotcraft/                                  (repo root)
 | Versioning           | Changesets                                        |
 | Capture engine       | Playwright (Chromium only for v1)                 |
 | Docs site            | Plain markdown under `docs/` (rendered on GitHub) |
+
+## v1 history
+
+All eight phases of the v1 plan shipped: repo skeleton; the capture engine
+(`packages/core/src/capture/`); the render engine and the first template; six
+more templates (app-store-ipad, play-store-phone, play-store-tablet,
+readme-hero, social-og-card, desktop-hero); `examples/budgetbug/` driving the
+real BudgetBug capture set; plain-Markdown docs (Astro Starlight was scrapped
+for GitHub's own rendering); npm publish plumbing; and the hosted companion
+with the templates gallery, config builder, Crawler, NDJSON-streamed Discover
+and auto-detected form auth.
+
+`shotcraft dev` and `shotcraft list` are parsed but not implemented. The CLI
+reference is `docs/cli.md`.
+
+## BudgetBug migration (not started)
+
+Shotcraft has published, but as of 2026-12-05 BudgetBug still runs its own
+capture scripts (`client/scripts/captureAppStoreScreenshots.ts`,
+`renderAppStoreScreenshots.ts` and `appStoreScreenList.ts` are on its `main`).
+The plan:
+
+1. `examples/budgetbug/shotcraft.config.ts` is the canonical first demo.
+2. BudgetBug removes `client/scripts/captureAppStoreScreenshots.ts`,
+   `client/scripts/renderAppStoreScreenshots.ts`,
+   `client/scripts/appStoreScreenList.ts`, `client/scripts/screenshot-templates/`
+   and `server/src/routes/screenshotRaw.ts`, then adds `shotcraft.config.ts`
+   and dev dependencies on `shotcraft`, `@shotcraft/template-app-store-iphone`
+   and `@shotcraft/template-app-store-ipad`.
+3. BudgetBug becomes Shotcraft's first real-world consumer, which is the
+   credibility case for the open-source launch.
