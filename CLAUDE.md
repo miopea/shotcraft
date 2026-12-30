@@ -23,9 +23,11 @@ BudgetBug migration plan. **Check it before deriving a repo fact by hand.**
 
 ## Releasing to npm
 
-- Every package change adds a `.changeset/*.md` (`pnpm changeset`), and every
-  breaking change to `defineConfig` or the `ShotcraftTemplate` contract needs
-  one: no silent renames.
+- Every change to a published package adds a `.changeset/*.md`
+  (`pnpm changeset`), and every breaking change to `defineConfig` or the
+  `ShotcraftTemplate` contract needs one: no silent renames. `@shotcraft/web`
+  and the two examples are in Changesets' `ignore` list; `scripts/release.mjs`
+  bumps the web version from the commits since the last `release:` commit.
 - `release.yml` is `workflow_dispatch` only, so a push never publishes. One
   dispatch opens the "release: version packages" PR; merging it publishes
   nothing; a second dispatch publishes. Or commit `pnpm changeset version`
@@ -60,9 +62,11 @@ registration `shotcraft-deploy`, Website Contributor on `shotcraft-web` only).
 - **pnpm 11 only.** The workspace is `pnpm-workspace.yaml`, not a `workspaces`
   field, and is not npm-compatible. CI installs with `--frozen-lockfile`, so a
   drifted lockfile fails the build.
-- **`setup(page)` is the only auth abstraction.** Users get the full Playwright
-  `Page` and drive any login themselves; do not ship declarative login
-  primitives.
+- **`setup(page)` is the only auth interface.** Users get the full Playwright
+  `Page` and can drive any login themselves. `formLogin`, `apiLogin`,
+  `injectSession` and `chain` (`packages/core/src/auth/`, exported from
+  `shotcraft`) each return a `setup` function; a new helper does the same
+  rather than adding an auth field to the config.
 - **Template discovery lists, it does not load.** `shotcraft doctor` lists
   `@shotcraft/template-*`, `shotcraft-template-*` and
   `@scope/shotcraft-template-*` dependencies; only templates named in the
