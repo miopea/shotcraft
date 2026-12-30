@@ -4,9 +4,9 @@
 > when relevant rather than loaded into every session.
 > Protocol: `claude-team-config/docs/specs/prompt-ablation.md`.
 
-Most of this describes code that can simply be read. It is kept because
-deleting it would lose the parts that cannot — deployment targets,
-access paths, and decisions whose reasoning is not in the source.
+Most of this describes code that can simply be read. It is kept for what
+the source cannot show: the v1 history and the BudgetBug migration plan.
+Deployment targets and access are in `CLAUDE.md`.
 
 ---
 
@@ -20,16 +20,20 @@ shotcraft/                                  (repo root)
 │   │   ├── src/config/                     # defineConfig, type defs
 │   │   ├── src/capture/                    # Playwright orchestration (Phase 2)
 │   │   ├── src/render/                     # template runner (Phase 3)
+│   │   ├── src/auth/                       # apiLogin, formLogin, injectSession, chain
 │   │   ├── src/template/types.ts           # ShotcraftTemplate contract
 │   │   └── src/index.ts                    # public exports
-│   ├── web/                                → npm: @shotcraft/web (hosted companion)
+│   ├── web/                                → @shotcraft/web (hosted companion; private, deployed to Azure)
 │   │   ├── server/src/                     # Express, mirrors BudgetBug pattern
 │   │   └── client/src/                     # React + Vite
 │   └── template-*/                         → 7 first-party templates (Phase 4 + desktop-hero)
 ├── examples/budgetbug/                     # reference config (Phase 5)
+├── examples/shotcraft-docs/                # config that renders the README hero
+├── fixtures/budgetbug/                     # raw captures used by template render tests
+├── scripts/release.mjs                     # bumps @shotcraft/web, applies changesets
 ├── docs/                                   # Plain markdown docs (rendered on GitHub)
 ├── .changeset/                             # Changesets versioning
-├── .github/workflows/                      # ci.yml, release.yml
+├── .github/workflows/                      # ci.yml, release.yml, deploy-azure.yml
 ├── pnpm-workspace.yaml
 └── tsconfig.base.json                      # shared strict TS config
 ```
