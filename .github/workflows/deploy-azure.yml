@@ -1,6 +1,6 @@
 name: Deploy to Azure
 
-# Builds + deploys @shotcraft/web to Azure App Service Linux B1 (Node 22)
+# Builds + deploys @shotcraft/web to Azure App Service Linux B2 (Node 22)
 # on push to main. The docs are plain markdown in `docs/` — GitHub
 # renders them, no separate site to deploy.
 #
