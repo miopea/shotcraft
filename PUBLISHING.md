@@ -232,10 +232,10 @@ ignores it.
 
 The 0.1.4 release (run 43493578099, 2026-11-13) proved this on the
 token route: all eight packages carry the attestation, and
-`npm audit signatures` counts them as verified. It should work the same
-under trusted publishing, but no release has published that way yet
-(see [3](#3-wire-up-npm-publish-credentials)). Check each published
-version:
+`npm audit signatures` counts them as verified. The 0.1.5 release (run
+46683059130, 2026-12-01) was the first through trusted publishing
+(see [3](#3-wire-up-npm-publish-credentials)), and all eight packages
+carry the attestation there too. Check each published version:
 
 ```bash
 npm view shotcraft@<version> dist.attestations.provenance.predicateType
@@ -267,21 +267,20 @@ All eight publishable packages (`shotcraft` + the seven
 > ignored. The only deployable surface is `@shotcraft/web` → App Service.
 > The companion is live at https://shotcraft.bfgsolutions.net.
 
-Both Azure surfaces are live in the operator's `bfg-solutions` resource
-group (eastus2). Free temporary URLs work today; a custom domain lands
-when the apex is purchased.
+These are in the operator's `bfg-solutions` resource group (eastus2).
+`shotcraft-web` also serves the custom domain
+`https://shotcraft.bfgsolutions.net`.
 
 | Resource             | Type                        | URL                                                    |
 | -------------------- | --------------------------- | ------------------------------------------------------ |
-| `bfg-solutions-plan` | App Service Plan (B1 Linux) | — (hosts shotcraft-web)                                |
+| `bfg-solutions-plan` | App Service Plan (B2 Linux) | — (hosts shotcraft-web)                                |
 | `shotcraft-web`      | App Service Linux           | https://shotcraft-web.azurewebsites.net                |
 | `shotcraft-docs`     | Static Web App              | https://ambitious-sand-0f2523b0f.7.azurestaticapps.net |
 
-`SHOTCRAFT_LIVE_DEMO` is **off** in production — the live-demo
-endpoint returns 403 with a "run locally" pointer. App Service B1's
-1.75 GB RAM doesn't comfortably host headless Chromium; if live-demo
-ever needs to run in the cloud, migrate to Azure Container Apps with
-a Playwright-bearing Dockerfile.
+`SHOTCRAFT_LIVE_DEMO` is **on** in production: `shotcraft-web` sets it,
+and `/api/health` reports `liveDemoEnabled: true`. The deploy ships
+Playwright's Chromium in the bundle for it. Without the setting, the
+live-demo endpoints return 403 with a "run locally" pointer.
 
 ### How they were created
 
@@ -353,25 +352,17 @@ az webapp deploy \
 ### Automated deploy (GitHub Actions)
 
 [`.github/workflows/deploy-azure.yml`](./.github/workflows/deploy-azure.yml)
-runs both deploys on push to `main`. Two repo secrets are required:
+deploys `@shotcraft/web` to `shotcraft-web` on every push to `main`, and
+on manual dispatch. It has no paths filter, so a docs-only merge
+redeploys too. Nothing deploys the `shotcraft-docs` Static Web App.
 
-```bash
-# SWA deployment token
-gh secret set AZURE_STATIC_WEB_APPS_API_TOKEN --body "$(
-  az staticwebapp secrets list \
-    -g bfg-solutions -n shotcraft-docs \
-    --query properties.apiKey -o tsv
-)"
-
-# App Service publish profile (XML)
-gh secret set AZURE_WEBAPP_PUBLISH_PROFILE --body "$(
-  az webapp deployment list-publishing-profiles \
-    -g bfg-solutions -n shotcraft-web --xml
-)"
-```
-
-The workflow is currently dormant (no GitHub repo yet); it activates as
-soon as `miopea/shotcraft` lands.
+Azure auth is OIDC federation, with no stored credential. The
+`shotcraft-deploy` app registration trusts
+`repo:miopea/shotcraft:ref:refs/heads/main` and holds Website
+Contributor on `shotcraft-web` only. The workflow reads three repo
+secrets, which hold identifiers rather than credentials:
+`AZURE_CLIENT_ID`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`. It
+needs no publish profile and no Static Web Apps token.
 
 ### Custom domain (Cloudflare-managed)
 
@@ -415,19 +406,19 @@ not a primary plan, while the BFG/Azure setup is already paid for.
 
 ## Status
 
-| Prerequisite                          | Status               |
-| ------------------------------------- | -------------------- |
-| `@shotcraft` npm scope                | 🟡 Operator action   |
-| `miopea/shotcraft` GitHub repo        | 🟡 Operator action   |
-| npm trusted publishers (8 packages)   | 🟡 Operator action   |
-| `shotcraft.dev` domain                | 🟡 Operator action   |
-| `release.yml` workflow                | ✅ Wired             |
-| `ci.yml` workflow                     | ✅ Wired             |
-| `deploy-azure.yml` workflow           | ✅ Wired             |
-| Changesets configured                 | ✅ Wired             |
-| `publishConfig` on packages           | ✅ Wired             |
-| `bfg-solutions-plan` App Service Plan | ✅ Provisioned       |
-| `shotcraft-web` App Service           | ✅ Live + deployed   |
-| `shotcraft-docs` Static Web App       | ✅ Live + deployed   |
-| `shotcraft.bfgsolutions.net` CNAME    | 🟡 Cloudflare action |
-| `AZURE_*` GitHub secrets              | 🟡 Operator action   |
+| Prerequisite                          | Status                    |
+| ------------------------------------- | ------------------------- |
+| `@shotcraft` npm scope                | ✅ In use (7 templates)   |
+| `miopea/shotcraft` GitHub repo        | ✅ Public                 |
+| npm trusted publishers (8 packages)   | ✅ Valid since 0.1.5      |
+| `shotcraft.dev` domain                | 🟡 Operator action        |
+| `release.yml` workflow                | ✅ Wired                  |
+| `ci.yml` workflow                     | ✅ Wired                  |
+| `deploy-azure.yml` workflow           | ✅ Wired                  |
+| Changesets configured                 | ✅ Wired                  |
+| `publishConfig` on packages           | ✅ Wired                  |
+| `bfg-solutions-plan` App Service Plan | ✅ Provisioned            |
+| `shotcraft-web` App Service           | ✅ Live + deployed        |
+| `shotcraft-docs` Static Web App       | ⚪ Legacy, unused         |
+| `shotcraft.bfgsolutions.net` CNAME    | ✅ → `shotcraft-web`      |
+| `AZURE_*` GitHub secrets              | ✅ Set (OIDC identifiers) |

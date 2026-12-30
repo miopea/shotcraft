@@ -10,10 +10,9 @@ import { resolve } from "node:path";
  * build time and embed it into the client bundle so the footer can
  * show `v0.2.0 a1b2c3d` (semver + short SHA) on every page.
  *
- * Bumping the version is a release-script concern (see
- * ~/.claude/CLAUDE.md → Release Management). Shotcraft does NOT yet
- * have a `scripts/release.{sh,py,mjs}` — version stays at the value
- * baked into packages/web/package.json until one lands.
+ * Bumping the version is `scripts/release.mjs`'s job: it bumps
+ * packages/web/package.json from the commits since the last `release:`
+ * commit.
  */
 const pkg = JSON.parse(
   readFileSync(resolve(import.meta.dirname, "..", "package.json"), "utf-8"),

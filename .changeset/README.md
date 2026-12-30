@@ -19,4 +19,4 @@ pnpm changeset version    # consumes pending changesets, bumps versions, updates
 pnpm changeset publish    # publishes bumped packages to npm
 ```
 
-CI also handles this on the `release` branch via `.github/workflows/release.yml`.
+Releases normally go through `.github/workflows/release.yml`, which runs only when dispatched by hand; `PUBLISHING.md` → Releasing has the steps.
