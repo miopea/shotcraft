@@ -1,37 +1,25 @@
 # Publishing Shotcraft
 
-Operator-side prerequisites to ship the v0.1 release to npm and to
-deploy the docs site to shotcraft.dev. Most of these are one-time
-setup; once they're done, releases happen via Changesets PRs that the
-maintainer merges.
+How Shotcraft is released to npm and how `@shotcraft/web` is deployed
+to Azure. The one-time setup below is done. It stays as the record of
+how it was done, and as the steps for adding a package. A release is a
+dispatch of `release.yml` (see [Releasing](#releasing)).
 
 ## One-time setup
 
-### 1. Register the `@shotcraft` npm scope
+### 1. The `@shotcraft` npm scope (done)
 
-The first-party templates (`@shotcraft/template-*`) and the hosted
-companion (`@shotcraft/web`) all publish under the `@shotcraft` scope.
-Without it, `pnpm changeset publish` will fail on the first
-`@shotcraft/template-*` package.
+The npm org `shotcraft` exists, and the seven first-party templates
+(`@shotcraft/template-*`) publish under it. `@shotcraft/web` is private
+and never published. The bare `shotcraft` package (the CLI +
+programmatic API) publishes to the registry root and doesn't need the
+scope. A new package also needs its own trusted publisher (see
+[3](#3-wire-up-npm-publish-credentials)).
 
-```bash
-# At https://www.npmjs.com/org/create — pick the free "Open Source" tier.
-# The org name has to be `shotcraft`.
-```
+### 2. The GitHub repo (done)
 
-The bare `shotcraft` package (the CLI + programmatic API) doesn't need
-the scope — it publishes to the registry root.
-
-### 2. Create the GitHub repo
-
-```bash
-gh repo create miopea/shotcraft --public \
-  --description "Capture your live app and ship App Store-ready screenshots, README hero images, and social cards in one command." \
-  --homepage "https://shotcraft.dev"
-git push -u origin main
-```
-
-The repo has commits queued for v0.1; the first push lands all of them.
+`miopea/shotcraft` is public, with `https://shotcraft.bfgsolutions.net`
+as its homepage.
 
 ### 3. Wire up npm publish credentials
 
@@ -100,17 +88,13 @@ Look for a missing, expired or mismatched config with
 `GitHub Actions` rather than an account name, as all 8 packages did in
 the 0.1.5 release (run 46683059130). An account name means a token.
 
-### 4. Buy `shotcraft.dev`
+### 4. `shotcraft.dev` (not set up)
 
-Registers anywhere — Cloudflare and Porkbun are both fine. Add the
-following DNS records once you've picked a host:
-
-- **A**: `@` → host's IPv4
-- **CNAME**: `www` → `@`
-
-Then point Cloudflare Pages / Netlify / Azure Static Web Apps at
-`docs/` with build command `pnpm --filter @shotcraft/docs build` and
-output dir `docs/dist`.
+Nothing needs this domain yet. The hosted companion is served at
+`https://shotcraft.bfgsolutions.net`, and GitHub renders the docs, so
+there is no docs site to host. `shotcraft-web` does not serve
+`shotcraft.dev`. If it is bought, bind it to `shotcraft-web` the way the
+[current custom domain](#custom-domain-cloudflare-managed) is bound.
 
 ### 5. Confirm the lockfile reflects the workspace
 
@@ -260,12 +244,11 @@ All eight publishable packages (`shotcraft` + the seven
 
 ## Azure deployment (current)
 
-> **Docs are plain markdown rendered on GitHub — there is NO separate
-> docs site to build or deploy.** Phase 6 scrapped the Astro/Starlight
-> docs site, so any `pnpm --filter @shotcraft/docs build` command and the
-> `shotcraft-docs` Static Web App below are **legacy** and can be
-> ignored. The only deployable surface is `@shotcraft/web` → App Service.
-> The companion is live at https://shotcraft.bfgsolutions.net.
+> **Docs are plain Markdown rendered on GitHub; there is no docs site.**
+> Phase 6 scrapped the Astro/Starlight site. The only deployable surface
+> is `@shotcraft/web` → App Service, live at
+> https://shotcraft.bfgsolutions.net. The `shotcraft-docs` Static Web App
+> left over from that site still exists, and nothing deploys to it.
 
 These are in the operator's `bfg-solutions` resource group (eastus2).
 `shotcraft-web` also serves the custom domain
@@ -303,51 +286,28 @@ az webapp config appsettings set \
   --settings NODE_ENV=production \
              WEBSITE_NODE_DEFAULT_VERSION=22 \
              SCM_DO_BUILD_DURING_DEPLOYMENT=false
-
-# Static Web App (free tier)
-az staticwebapp create \
-  -g bfg-solutions -n shotcraft-docs \
-  --location eastus2 --sku Free
 ```
 
-### Manual deploy (one-off)
+Two of these settings have changed since: the plan is now B2, and the
+startup command is `bash startup.sh`, which the deploy ships.
+
+### Manual deploy
+
+There is no maintained hand-run sequence. To redeploy `main` without a
+code change, dispatch the workflow:
 
 ```bash
-# Docs → SWA
-pnpm --filter @shotcraft/docs build
-SWA_TOKEN=$(az staticwebapp secrets list \
-  -g bfg-solutions -n shotcraft-docs \
-  --query properties.apiKey -o tsv)
-npx --yes @azure/static-web-apps-cli deploy docs/dist \
-  --deployment-token "$SWA_TOKEN" --env production --no-use-keychain
-
-# @shotcraft/web → App Service.
-# App Service can't consume our pnpm workspace directly, so stage a
-# self-contained bundle (server/dist + dist/client + minimal
-# package.json + npm-installed node_modules), zip it, and push.
-pnpm --filter @shotcraft/web build
-DEPLOY=/tmp/shotcraft-web-deploy
-rm -rf "$DEPLOY" && mkdir -p "$DEPLOY/server" "$DEPLOY/dist"
-cp -r packages/web/server/dist  "$DEPLOY/server/dist"
-cp -r packages/web/dist/client  "$DEPLOY/dist/client"
-cat > "$DEPLOY/package.json" <<'EOF'
-{
-  "name": "shotcraft-web-deploy",
-  "version": "0.0.0",
-  "private": true,
-  "type": "module",
-  "main": "server/dist/index.js",
-  "scripts": { "start": "node server/dist/index.js" },
-  "dependencies": { "express": "^5.0.0" },
-  "engines": { "node": ">=20" }
-}
-EOF
-(cd "$DEPLOY" && npm install --omit=dev --silent)
-(cd "$DEPLOY" && zip -rq /tmp/shotcraft-web.zip .)
-az webapp deploy \
-  -g bfg-solutions -n shotcraft-web \
-  --src-path /tmp/shotcraft-web.zip --type zip
+gh workflow run deploy-azure.yml --repo miopea/shotcraft --ref main
 ```
+
+Its "Stage deploy bundle" step is the reference for what the bundle
+needs:
+
+- the server and client builds
+- `startup.sh` and the fonts
+- each template's wrapper assets
+- `express` and `playwright`
+- Playwright's Chromium
 
 ### Automated deploy (GitHub Actions)
 
@@ -366,43 +326,17 @@ needs no publish profile and no Static Web Apps token.
 
 ### Custom domain (Cloudflare-managed)
 
-`bfgsolutions.net` DNS lives at Cloudflare. To put the docs site at
-`shotcraft.bfgsolutions.net`:
+`bfgsolutions.net` DNS lives at Cloudflare, and `shotcraft-web` serves
+`shotcraft.bfgsolutions.net`. Three things make that work:
 
-1. **In Cloudflare**, add a `CNAME` record:
-   - Name: `shotcraft`
-   - Target: `ambitious-sand-0f2523b0f.7.azurestaticapps.net`
-   - Proxy status: **DNS only** (Azure handles SSL).
-2. **Then run**:
-   ```bash
-   az staticwebapp hostname set \
-     -g bfg-solutions -n shotcraft-docs \
-     --hostname shotcraft.bfgsolutions.net \
-     --validation-method cname-delegation
-   ```
-3. SSL provisions automatically; takes ~5 minutes.
+- a `CNAME` record from `shotcraft` to `shotcraft-web.azurewebsites.net`,
+  set to DNS only (not proxied), so Azure terminates TLS
+- a `TXT` record at `asuid.shotcraft`, which App Service uses to verify
+  the domain
+- the hostname bound on `shotcraft-web`, with SNI TLS
 
-When `shotcraft.dev` is purchased, repeat the same flow against the new
-apex (use `--validation-method dns-txt-token` for the apex via Azure DNS,
-or keep CF and use `cname-delegation` for `www.shotcraft.dev`).
-
-### Cloudflare Pages (alternative for docs)
-
-If you ever decouple from Azure for the docs site, Cloudflare Pages
-works fine — it has tighter Astro tooling. Keep this as a fallback,
-not a primary plan, while the BFG/Azure setup is already paid for.
-
-```bash
-# In the Cloudflare dashboard:
-# 1. Pages → Create a project → Connect to Git
-# 2. Pick miopea/shotcraft, branch `main`
-# 3. Build settings:
-#    - Framework preset: Astro
-#    - Build command: pnpm install && pnpm --filter @shotcraft/docs build
-#    - Build output directory: docs/dist
-#    - Environment variables:
-#        NODE_VERSION=20
-```
+Don't point this name at the `shotcraft-docs` Static Web App. That
+takes the live companion offline.
 
 ## Status
 
